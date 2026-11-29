@@ -1,4 +1,12 @@
-"""统一资源接口：查询、导出、登记和动作按模块 key 分派到领域服务。"""
+"""统一资源接口：查询、导出、登记和动作按模块 key 分派到领域服务。
+
+除通用资源路由外，这里还提供影像公开取用单的专用入口：
+- 取用单本身仍是普通记录，可登记/查询/导出；
+- 档案员通过 `scope` / `revoke` / `restore` 收紧或撤销授权；
+- 宣教发布通过 `public_education` 的 `发布资料` 动作接收取用单；
+- `/api/image_access_order/{id}/audience/{audience}` 按受众输出可见素材，
+  公众拿不到原片及存储位置，研究组只读原片。
+"""
 from __future__ import annotations
 
 import csv
@@ -9,6 +17,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
+from app.services import image_access_order as access
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
@@ -57,12 +66,14 @@ def export_entries(
     items, _ = service.list_entries(
         filters=filters, keyword=keyword, status=status, page=1, size=1_000_000)
     output = io.StringIO()
-    output.write("\ufeff")
+    output.write("﻿")
     writer = csv.writer(output, lineterminator="\n")
-    writer.writerow(["id", *service.LIST_FIELDS, "status"])
+    extra = [field for field in service.EXTRA_FILTER_FIELDS if field not in service.LIST_FIELDS]
+    writer.writerow(["id", *service.LIST_FIELDS, "status", *extra])
     for item in items:
         values = [item.get("id"), *(item.get(field, "") for field in service.LIST_FIELDS),
-                  item.get("status", "")]
+                  item.get("status", ""),
+                  *(item.get(field, "") for field in extra)]
         writer.writerow([
             "'" + str(value) if str(value or "").startswith(("=", "+", "-", "@")) else value
             for value in values
@@ -74,11 +85,19 @@ def export_entries(
 
 
 @router.get("/{module}/{entry_id}", response_model=dict)
-def get_entry(module: str, entry_id: int) -> dict[str, Any]:
+def get_entry(module: str, entry_id: int, audience: str | None = Query(default=None)) -> dict[str, Any]:
     service = require_service(module)
     entry = service.get_entry(entry_id)
     if entry is None:
         raise HTTPException(status_code=404, detail=f"{service.ENTITY} {entry_id} 不存在或已归档")
+    if audience:
+        # 受众视角：原片存储位置只对研究组成员（内训/研究组）只读开放，
+        # 公众和未知受众一律拿不到存储路径。
+        if module == "photo_archive" and not access.is_internal(audience):
+            entry = {**entry, "存储路径": None}
+            entry["_audience_note"] = "该受众无权获取研究组原片及其存储位置"
+        else:
+            entry = {**entry, "_audience": audience, "_access": "只读查看原始影像"}
     return entry
 
 
@@ -94,5 +113,20 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 @router.post("/{module}/{entry_id}/actions", response_model=ActionResult)
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
-    entry, message = service.run_action(entry_id, payload.action.strip())
-    return ActionResult(ok=entry is not None, message=message, entry=entry)
+    entry, message, receipt = service.run_action(
+        entry_id,
+        payload.action.strip(),
+        values={**payload.values, **_top_level_values(payload)},
+        audience=payload.audience,
+        order_code=payload.order,
+    )
+    return ActionResult(ok=entry is not None, message=message, entry=entry, receipt=receipt)
+
+
+def _top_level_values(payload: ActionPayload) -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    if payload.audience:
+        values["受众"] = payload.audience
+    if payload.order:
+        values["影像公开取用单"] = payload.order
+    return values

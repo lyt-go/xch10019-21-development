@@ -27,9 +27,21 @@ export async function createEntry(
   key: string,
   values: Record<string, string>,
 ): Promise<ActionResult> {
-  const response = await request(`/api/${key}`, {
+  const path = key === 'image_access_order' ? '/api/image_access_order' : `/api/${key}`
+  const response = await request(path, {
     method: 'POST',
-    body: JSON.stringify({ values }),
+    body: JSON.stringify({ values, ...values }),
+  })
+  return await response.json()
+}
+
+export async function createOrderFromPhoto(
+  photoId: number,
+  values: Record<string, string>,
+): Promise<ActionResult> {
+  const response = await request(`/api/photo_archive/${photoId}/access_orders`, {
+    method: 'POST',
+    body: JSON.stringify({ values, ...values }),
   })
   return await response.json()
 }
@@ -43,6 +55,47 @@ export async function runAction(
     method: 'POST',
     body: JSON.stringify({ action }),
   })
+  return await response.json()
+}
+
+export async function runOrderAction(
+  id: number,
+  action: string,
+  values: Record<string, string> = {},
+): Promise<ActionResult> {
+  const response = await request(`/api/image_access_order/${id}/actions`, {
+    method: 'POST',
+    body: JSON.stringify({ action, values }),
+  })
+  return await response.json()
+}
+
+export async function runEducationAction(
+  id: number,
+  action: string,
+  audience: string,
+  order: string,
+): Promise<ActionResult> {
+  const response = await request(`/api/public_education/${id}/actions`, {
+    method: 'POST',
+    body: JSON.stringify({ action, audience, order }),
+  })
+  return await response.json()
+}
+
+export async function audienceView(
+  id: number,
+  audience: string,
+): Promise<Record<string, unknown>> {
+  const response = await request(
+    `/api/image_access_order/${id}/audience/${encodeURIComponent(audience)}`)
+  return await response.json()
+}
+
+export async function affectedPublications(code: string): Promise<Record<string, unknown>> {
+  const response = await request(
+    `/api/public_education/affected?order=${encodeURIComponent(code)}`)
+  if (!response.ok) throw new Error('受影响发布读取失败')
   return await response.json()
 }
 

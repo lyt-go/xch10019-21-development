@@ -1,4 +1,8 @@
-"""影像档案领域服务：字段、状态和动作来自业务配置，数据处理骨架由基类复用。"""
+"""影像档案领域服务：登记和归档；原片按受众做只读/遮蔽处理。
+
+影像公开取用单从影像档案新增时引用这里的影像编号；原片本身继续用原有
+整理归档流程，取用授权另行记录，不改变原片状态。
+"""
 from __future__ import annotations
 
 from app.services.base import BaseModuleService

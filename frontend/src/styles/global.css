@@ -251,3 +251,21 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+/* 影像公开取用与宣教发布 */
+.audience-note {
+  background: #eef4ea;
+  border-left: 3px solid #708c70;
+  border-radius: 6px;
+  color: #324a3d;
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+}
+.field-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  margin: 4px 0 10px;
+}
